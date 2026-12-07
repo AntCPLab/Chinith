@@ -110,16 +110,6 @@ Save the snippet as `example.c` in `0.0.2/Implementations/Reference_Implementati
 
 ```bash
 cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
-gcc -O2 -std=c11 -pedantic -Wall -Wextra \
-  -I. -I./utils_sm4 -include fallbacks.h \
-  -DNDEBUG -O3 -flto -DREF_USE_LOOKUP_TABLES=0 \
-  -o example example.c \
-  auxfunc.c bavc.c compat.c drng.c fields.c owf.c params.c prg.c \
-  random_oracle.c sig_impl.c sig_timing.c sm4_witness.c \
-  sm4th_d3_128s_loose.c sm4th_d3_128s_loose_AlgorithmInstance.c \
-  sm4th_sm4_128.c universal_hashing.c utils.c \
-  utils_sm4/sm4_affine.c utils_sm4/sm4_core.c utils_sm4/sm4_ecb.c \
-  utils_sm4/sm4_sbox.c vole.c \
-  -lm
+make example
 ./example
 ```
