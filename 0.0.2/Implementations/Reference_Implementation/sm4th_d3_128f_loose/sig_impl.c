@@ -10,7 +10,9 @@ static const uint8_t protocol_domain[] = {
 };
 #include "utils_sm4/sm4.h"
 #include "sm4th_sm4_128.h"
+#ifndef SM4TH_HASH_SHAKE128
 #include "auxfunc.h"
+#endif
 
 int sig_verbose = 0;
 
@@ -224,6 +226,7 @@ static inline void xor_u_tilde_masked_batch4(uint8_t* batch, size_t stride,
   }
 }
 
+#ifndef SM4TH_HASH_SHAKE128
 /* Must match random_oracle.c H2_3 domain separator. */
 #define H2_DOMAIN_SEP_3 11u
 
@@ -339,6 +342,8 @@ static void chall3_batch4_portable_clear(chall3_batch4_portable_ctx_t* batch_ctx
   batch_ctx->lane_buf = NULL;
 }
 
+#endif
+
 int sm4th_sign(const params_t* params, uint8_t* sig, const uint8_t* msg, size_t msg_len,
                 const uint8_t* owf_key, const uint8_t* owf_input, const uint8_t* owf_output,
                 const uint8_t* witness, const uint8_t* rho, size_t rholen) {
@@ -402,7 +407,7 @@ int sm4th_sign(const params_t* params, uint8_t* sig, const uint8_t* msg, size_t 
   SIG_TEND("sign.misc_alloc_chall1", t_sign_alloc_chall1);
   SIG_TSTART(t_chall_1);
   hash_challenge_1(params, chall_1, mu, bavc.h, signature_c(params, sig, 0), iv, lambda, ell, tau);
-  SIG_TEND("sign.hash_challenge_1.pseudoXOF_5lambda+64", t_chall_1);
+  SIG_TEND("sign.hash_challenge_1." SM4TH_HASH_TIMING_NAME("pseudoXOF") "_5lambda+64", t_chall_1);
   SIG_PRINT("[%s sign] chall_1 done\n", proto_name);
 
   SIG_TSTART(t_u_tilde);
@@ -450,7 +455,7 @@ int sm4th_sign(const params_t* params, uint8_t* sig, const uint8_t* msg, size_t 
   assert(chall_2);
   SIG_TEND("sign.misc_alloc_chall2", t_sign_alloc_chall2);
   hash_challenge_2_finalize(params, chall_2, &chall_2_ctx, signature_d(params, sig), lambda_f, ell);
-  SIG_TEND("sign.hash_challenge_2.pseudoXOF_3lambda+64", t_chall_2_total);
+  SIG_TEND("sign.hash_challenge_2." SM4TH_HASH_TIMING_NAME("pseudoXOF") "_3lambda+64", t_chall_2_total);
   SIG_PRINT("[%s sign] chall_2 done\n", proto_name);
 
   SIG_TSTART(t_sign_alloc_a0);
@@ -486,14 +491,20 @@ int sm4th_sign(const params_t* params, uint8_t* sig, const uint8_t* msg, size_t 
 
   uint32_t ctr = 0;
   bool signing_ok = false;
+#ifndef SM4TH_HASH_SHAKE128
   chall3_batch4_portable_ctx_t chall3_batch_ctx;
   const bool use_chall3_batch_portable =
       chall3_batch4_portable_init(params, &chall_3_ctx, &chall3_batch_ctx);
+#endif
   for (;;) {
+#ifdef SM4TH_HASH_SHAKE128
+    hash_challenge_3_final_batch4(params, chall_3_ptrs, &chall_3_ctx, ctr, 4u, lambda);
+#else
     if (!use_chall3_batch_portable ||
         !chall3_batch4_portable_hash(&chall3_batch_ctx, ctr, chall_3_ptrs)) {
       hash_challenge_3_final_batch4(params, chall_3_ptrs, &chall_3_ctx, ctr, 4u, lambda);
     }
+#endif
 
     bool done = false;
     for (size_t lane = 0; lane < 4u; ++lane) {
@@ -521,11 +532,13 @@ int sm4th_sign(const params_t* params, uint8_t* sig, const uint8_t* msg, size_t 
       break;
     }
   }
+#ifndef SM4TH_HASH_SHAKE128
   if (use_chall3_batch_portable) {
     chall3_batch4_portable_clear(&chall3_batch_ctx);
   }
+#endif
   free(decoded_chall_3);
-  SIG_TEND("sign.challenge_3_loop.pseudoXOF_lambda", t_chall_3);
+  SIG_TEND("sign.challenge_3_loop." SM4TH_HASH_TIMING_NAME("pseudoXOF") "_lambda", t_chall_3);
   SIG_PRINT("[%s sign] challenge_3 loop done\n", proto_name);
   SIG_TSTART(t_sign_cleanup);
   new_hash_clear(&chall_3_ctx);
@@ -625,7 +638,7 @@ int sm4th_verify(const params_t* params, const uint8_t* msg, size_t msglen,
   SIG_TEND("verify.misc_alloc_chall1", t_verify_alloc_chall1);
   SIG_TSTART(t_chall1_v);
   hash_challenge_1(params, chall_1, mu, hcom, dsignature_c(params, sig, 0), iv, lambda, ell, tau);
-  SIG_TEND("verify.hash_challenge_1.pseudoXOF_5lambda+64", t_chall1_v);
+  SIG_TEND("verify.hash_challenge_1." SM4TH_HASH_TIMING_NAME("pseudoXOF") "_5lambda+64", t_chall1_v);
   SIG_PRINT("[%s verify] chall_1 done\n", proto_name);
 
   H2_context_t chall_2_ctx;
@@ -673,7 +686,7 @@ int sm4th_verify(const params_t* params, const uint8_t* msg, size_t msglen,
   assert(chall_2);
   SIG_TEND("verify.misc_alloc_chall2", t_verify_alloc_chall2);
   hash_challenge_2_finalize(params, chall_2, &chall_2_ctx, dsignature_d(params, sig), lambda_f, ell);
-  SIG_TEND("verify.hash_challenge_2.pseudoXOF_3lambda+64", t_chall2_v);
+  SIG_TEND("verify.hash_challenge_2." SM4TH_HASH_TIMING_NAME("pseudoXOF") "_3lambda+64", t_chall2_v);
   SIG_PRINT("[%s verify] chall_2 done\n", proto_name);
 
   const uint8_t* d = dsignature_d(params, sig);
@@ -699,7 +712,7 @@ int sm4th_verify(const params_t* params, const uint8_t* msg, size_t msglen,
   /* Include the independently reconstructed verifier a0. */
   hash_challenge_3(params, chall_3, chall_2, a0_tilde, dsignature_a1_tilde(params, sig),
                    dsignature_ctr(params, sig), lambda_f);
-  SIG_TEND("verify.hash_challenge_3.pseudoXOF_lambda", t_hash_chall3);
+  SIG_TEND("verify.hash_challenge_3." SM4TH_HASH_TIMING_NAME("pseudoXOF") "_lambda", t_hash_chall3);
   SIG_PRINT("[%s verify] chall_3 done\n", proto_name);
 
   int result = memcmp(chall_3, dsignature_chall_3(params, sig), lambda_f_bytes) == 0 ? 0 : -1;

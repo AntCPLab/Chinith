@@ -125,8 +125,22 @@ UTILS_SM4_SRCS = \
 INSTANCE_SRCS = \
   sm4th_d3_128f_loose.c sm4th_d3_128f_loose_AlgorithmInstance.c
 
+HASH ?= ngcc
+ifeq ($(HASH),shake128)
+override CFLAGS += -DSM4TH_HASH_SHAKE128
+HASH_SRCS = xkcp/KeccakHash.c xkcp/KeccakSponge.c xkcp/KeccakP-1600-reference.c
+ifeq ($(TARGET_ARCH),x86_64)
+override CFLAGS += -DSM4TH_HASH_SHAKE128_AVX2
+HASH_SRCS += xkcp/KeccakHash-times4.c xkcp/KeccakSponge-times4.c
+HASH_OBJS = xkcp/KeccakP-1600-times4-SIMD256.o
+endif
+else ifneq ($(HASH),ngcc)
+$(error Unsupported HASH '$(HASH)'. Use ngcc or shake128)
+endif
+
 SOURCES = $(COMMON_SRCS) $(UTILS_SM4_SRCS) \
           $(INSTANCE_SRCS)
+SOURCES += $(HASH_SRCS)
 OBJECTS = $(SOURCES:.c=.o)
 
 all: sm4th_d3_128f_loose_bench
@@ -136,12 +150,20 @@ $(X86_ASM_OBJECT): $(X86_ASM_SOURCE)
 	$(CC) -c -x assembler-with-cpp -o $@ $<
 endif
 
-# Existing headers control domains, initialization and table mode.
-KAT_SIG: KAT_SIG.c $(SOURCES) compat.h macros.h $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT)
-	$(CC) $(CFLAGS) -o $@ KAT_SIG.c $(SOURCES) $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(LDFLAGS)
+ifneq ($(HASH_OBJS),)
+# Rebuild with the active compiler and flags, like the benchmark and KAT targets.
+.PHONY: $(HASH_OBJS)
+$(HASH_OBJS): xkcp/KeccakP-1600-times4-SIMD256.c xkcp/KeccakP-1600-times4-SnP.h \
+              xkcp/SIMD256-config.h xkcp/KeccakP-1600-unrolling.macros
+	$(CC) $(CFLAGS) -mavx2 -Wno-unused-variable -c -o $@ $<
+endif
 
-sm4th_d3_128f_loose_bench: sm4th_d3_128f_loose_bench.c $(SOURCES) compat.h macros.h $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT)
-	$(CC) $(CFLAGS) -o $@ sm4th_d3_128f_loose_bench.c $(SOURCES) $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(LDFLAGS)
+# Existing headers control domains, initialization and table mode.
+KAT_SIG: KAT_SIG.c $(SOURCES) compat.h macros.h $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(HASH_OBJS)
+	$(CC) $(CFLAGS) -o $@ KAT_SIG.c $(SOURCES) $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(HASH_OBJS) $(LDFLAGS)
+
+sm4th_d3_128f_loose_bench: sm4th_d3_128f_loose_bench.c $(SOURCES) compat.h macros.h $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(HASH_OBJS)
+	$(CC) $(CFLAGS) -o $@ sm4th_d3_128f_loose_bench.c $(SOURCES) $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(HASH_OBJS) $(LDFLAGS)
 
 ifneq ($(HYGON_CIS_ASM_OBJECT),)
 hygon_cis_sm4_probe: hygon_cis_sm4_probe.c $(HYGON_CIS_SRCS) $(HYGON_CIS_ASM_OBJECT)
@@ -156,7 +178,7 @@ endif
 clean:
 	rm -f sm4th_d3_128f_loose_bench sm4th_d3_128f_loose_test KAT_SIG \
 	      hygon_cis_sm4_probe $(X86_ASM_OBJECT) $(HYGON_CIS_ASM_OBJECT) $(OBJECTS)
-	rm -f *.o utils_sm4/*.o utils_ballet/*.o utils_ublock/*.o utils_vistrutah/*.o
+	rm -f *.o xkcp/*.o utils_sm4/*.o utils_ballet/*.o utils_ublock/*.o utils_vistrutah/*.o
 	rm -rf output
 
 .PHONY: all clean KAT_SIG sm4th_d3_128f_loose_bench hygon_cis_sm4_probe
