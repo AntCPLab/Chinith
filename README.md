@@ -15,7 +15,8 @@ Ant Group,  China
 The initial NGCC submitted version.
 
 ### 0.0.2
-NGCC-v0.0.2 author revision from leeweihanwickham/Chinith @ 5b5559e6 (includes Optimized_Implementation + Test_Vectors).
+- 2026-11-02: NGCC-v0.0.2 author revision from leeweihanwickham/Chinith @ 5b5559e6 (includes Optimized_Implementation + Test_Vectors).
+- 2026-12-07: add `HASH=shake128` compile option for deploy usage. The default remains unchanged (`HASH=ngcc`).
 
 ## Layout 
 
