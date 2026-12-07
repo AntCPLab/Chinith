@@ -40,9 +40,12 @@ KAT_SIG: KAT_SIG.c $(SOURCES) compat.h macros.h
 sm4th_d3_128s_loose_bench: sm4th_d3_128s_loose_bench.c $(SOURCES) compat.h macros.h
 	$(CC) $(CFLAGS) -o $@ sm4th_d3_128s_loose_bench.c $(SOURCES) $(LDFLAGS)
 
+example_sign_verify: example_sign_verify.c $(SOURCES) compat.h macros.h
+	$(CC) $(CFLAGS) -o $@ example_sign_verify.c $(SOURCES) $(LDFLAGS)
+
 clean:
-	rm -f sm4th_d3_128s_loose_bench sm4th_d3_128s_loose_test KAT_SIG $(OBJECTS)
+	rm -f sm4th_d3_128s_loose_bench sm4th_d3_128s_loose_test KAT_SIG example_sign_verify $(OBJECTS)
 	rm -f *.o */*.o
 	rm -rf output
 
-.PHONY: all clean KAT_SIG sm4th_d3_128s_loose_bench
+.PHONY: all clean KAT_SIG sm4th_d3_128s_loose_bench example_sign_verify

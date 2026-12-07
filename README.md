@@ -55,3 +55,55 @@ make HASH=shake128
 The same `make HASH=shake128` command applies under `Optimized_Implementation/` and for `sm4th_d3_128s_loose`.
 
 We recommend using the [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider) tool to test Chinith in OpenSSL/Tongsuo.
+
+## Usage
+
+A minimal program in `0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose/example_sign_verify.c` uses the official NGCC algorithm-instance API (`sig_keygen`, `sig_sign`, `sig_verify`). Define the process-global `DRNG_ctx drng_algorithm` and call `init_random_number` before keygen/sign.
+
+From the repository root, default `make` uses `HASH=ngcc`. `make HASH=shake128 example_sign_verify` also works if the example is built the same way.
+
+```bash
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
+make example_sign_verify
+./example_sign_verify
+```
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "drng.h"
+#include "sm4th_d3_128s_loose_AlgorithmInstance.h"
+
+DRNG_ctx drng_algorithm;
+
+int main(void)
+{
+    unsigned char seed[64];
+    unsigned char msg[] = "hello, Chinith";
+    unsigned long long msg_len = sizeof(msg) - 1u;
+    unsigned long long pk_len = sig_get_pk_len_bytes();
+    unsigned long long sk_len = sig_get_sk_len_bytes();
+    unsigned long long sn_len = sig_get_sn_len_bytes();
+    unsigned char *pk = calloc(pk_len, 1u);
+    unsigned char *sk = calloc(sk_len, 1u);
+    unsigned char *sn = calloc(sn_len, 1u);
+    int rc;
+
+    memset(seed, 0x5a, sizeof(seed));
+    init_random_number(&drng_algorithm, seed, sizeof(seed));
+
+    rc = sig_keygen(pk, &pk_len, sk, &sk_len);
+    if (rc != 0) { return 1; }
+
+    rc = sig_sign(sk, sk_len, msg, msg_len, sn, &sn_len);
+    if (rc != 0) { return 1; }
+
+    rc = sig_verify(pk, pk_len, sn, sn_len, msg, msg_len);
+    if (rc != 0) { return 1; }
+
+    printf("keygen/sign/verify succeeded\n");
+    return 0;
+}
+```
