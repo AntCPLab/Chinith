@@ -18,7 +18,16 @@ endif
 # Append lookup mode last so release/debug CFLAGS remain effective.
 override CFLAGS += -DREF_USE_LOOKUP_TABLES=$(REF_USE_LOOKUP_TABLES)
 
+HASH ?= ngcc
+ifeq ($(HASH),shake128)
+override CFLAGS += -DSM4TH_HASH_SHAKE128
+HASH_SRCS = xkcp/KeccakHash.c xkcp/KeccakSponge.c xkcp/KeccakP-1600-reference.c
+else ifneq ($(HASH),ngcc)
+$(error Unsupported HASH '$(HASH)'. Use ngcc or shake128)
+endif
+
 SOURCES = auxfunc.c bavc.c compat.c drng.c fields.c owf.c params.c prg.c random_oracle.c sig_impl.c sig_timing.c sm4_witness.c sm4th_d3_128s_loose.c sm4th_d3_128s_loose_AlgorithmInstance.c sm4th_sm4_128.c universal_hashing.c utils.c utils_sm4/sm4_affine.c utils_sm4/sm4_core.c utils_sm4/sm4_ecb.c utils_sm4/sm4_sbox.c vole.c 
+SOURCES += $(HASH_SRCS)
 OBJECTS = $(SOURCES:.c=.o)
 
 all: sm4th_d3_128s_loose_bench
@@ -31,9 +40,12 @@ KAT_SIG: KAT_SIG.c $(SOURCES) compat.h macros.h
 sm4th_d3_128s_loose_bench: sm4th_d3_128s_loose_bench.c $(SOURCES) compat.h macros.h
 	$(CC) $(CFLAGS) -o $@ sm4th_d3_128s_loose_bench.c $(SOURCES) $(LDFLAGS)
 
+example: example.c $(SOURCES) compat.h macros.h
+	$(CC) $(CFLAGS) -o $@ example.c $(SOURCES) $(LDFLAGS)
+
 clean:
-	rm -f sm4th_d3_128s_loose_bench sm4th_d3_128s_loose_test KAT_SIG $(OBJECTS)
+	rm -f sm4th_d3_128s_loose_bench sm4th_d3_128s_loose_test KAT_SIG example $(OBJECTS)
 	rm -f *.o */*.o
 	rm -rf output
 
-.PHONY: all clean KAT_SIG sm4th_d3_128s_loose_bench
+.PHONY: all clean KAT_SIG sm4th_d3_128s_loose_bench example

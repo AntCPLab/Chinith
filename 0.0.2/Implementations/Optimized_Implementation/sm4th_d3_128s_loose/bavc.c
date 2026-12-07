@@ -4,7 +4,9 @@
 #include "prg.h"
 #include "params.h"
 #include "universal_hashing.h"
+#ifndef SM4TH_HASH_SHAKE128
 #include "auxfunc.h"
+#endif
 #include "sig_timing.h"
 
 #include <assert.h>
@@ -15,6 +17,7 @@
 #define NODE(nodes, node, lambda_bytes) (&nodes[(node) * (lambda_bytes)])
 #define VOLE_TWEAK_OFFSET UINT32_C(0x80000000)
 
+#ifndef SM4TH_HASH_SHAKE128
 /*
  * Portable H1 batch finalize helper.
  * It preserves the 4-lane scheduling structure while using auxfunc.c hash
@@ -67,12 +70,20 @@ static int h1_finalize_batch4_same_len_portable(unsigned int lambda_bytes,
   return 0;
 }
 
+#endif
+
 static inline int h1_finalize_batch4_same_len_dispatch(unsigned int lambda_bytes,
                                                        const uint8_t* const msg[4], size_t msg_len,
                                                        uint8_t* const digest[4], size_t lane_count,
                                                        uint8_t* scratch, size_t scratch_stride) {
+#ifdef SM4TH_HASH_SHAKE128
+  (void)scratch;
+  (void)scratch_stride;
+  return H1_hash_batch4(lambda_bytes, msg, msg_len, digest, lane_count);
+#else
   return h1_finalize_batch4_same_len_portable(lambda_bytes, msg, msg_len, digest, lane_count,
                                               scratch, scratch_stride);
+#endif
 }
 
 static void em_leaf_commit_columns_from_nodes(const params_t* params, const uint8_t* iv,
@@ -334,6 +345,9 @@ static void bavc_commit_em(const params_t* params,
 
   {
     SIG_TSTART(t_bavc_commit_h1_scratch);
+#ifdef SM4TH_HASH_SHAKE128
+    use_h1_batch4 = true;
+#else
     const size_t max_h1_msg_len = (size_t)bavc_max_node_index(0, tau1, k) * com_size;
     if (max_h1_msg_len < SIZE_MAX - 1u) {
       h1_batch_scratch_stride = max_h1_msg_len + 1u; /* msg || domain_sep */
@@ -342,6 +356,7 @@ static void bavc_commit_em(const params_t* params,
       }
     }
     use_h1_batch4 = (h1_batch_scratch != NULL);
+#endif
     SIG_TEND("bavc.commit.h1_scratch_alloc", t_bavc_commit_h1_scratch);
   }
 
@@ -457,7 +472,7 @@ static void bavc_commit_em(const params_t* params,
       com_off += N_i;
     }
   }
-  SIG_TEND("bavc.commit.h1_sm3_hash", t_bavc_commit_h1_hash);
+  SIG_TEND("bavc.commit.h1_" SM4TH_HASH_TIMING_NAME("sm3") "_hash", t_bavc_commit_h1_hash);
 
   // Step 12
   SIG_TSTART(t_bavc_commit_h1_final);
@@ -657,6 +672,9 @@ static bool bavc_reconstruct_em(bavc_scratch_cache_t* scratch,
 
   {
     SIG_TSTART(t_bavc_recon_h1_scratch);
+#ifdef SM4TH_HASH_SHAKE128
+    use_h1_batch4 = true;
+#else
     const size_t max_h1_msg_len = (size_t)bavc_max_node_index(0, tau_1, k) * com_size;
     if (max_h1_msg_len < SIZE_MAX - 1u) {
       h1_batch_scratch_stride = max_h1_msg_len + 1u; /* msg || domain_sep */
@@ -665,6 +683,7 @@ static bool bavc_reconstruct_em(bavc_scratch_cache_t* scratch,
       }
     }
     use_h1_batch4 = (h1_batch_scratch != NULL);
+#endif
     SIG_TEND("bavc.reconstruct.h1_scratch_alloc", t_bavc_recon_h1_scratch);
   }
 
@@ -795,7 +814,7 @@ static bool bavc_reconstruct_em(bavc_scratch_cache_t* scratch,
 
     i += (unsigned int)lane_count;
   }
-  SIG_TEND("bavc.reconstruct.phase_b_h1_sm3_hash", t_bavc_recon_phase_b);
+  SIG_TEND("bavc.reconstruct.phase_b_h1_" SM4TH_HASH_TIMING_NAME("sm3") "_hash", t_bavc_recon_phase_b);
 
   SIG_TSTART(t_bavc_recon_h1_final);
   if (h1_ctx_inited) {

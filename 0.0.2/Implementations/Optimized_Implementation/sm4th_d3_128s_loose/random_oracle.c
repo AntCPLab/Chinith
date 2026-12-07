@@ -3,7 +3,15 @@
 
 #include "random_oracle.h"
 #include "params.h"
+#ifdef SM4TH_HASH_SHAKE128
+#include "compat.h"
+#else
 #include "auxfunc.h"
+#endif
+#ifdef SM4TH_HASH_SHAKE128_AVX2
+#include "x86_caps.h"
+#include "xkcp/KeccakHash-times4.h"
+#endif
 
 static const uint8_t domain_sep_H1   = 1;
 static const uint8_t domain_sep_H2_0 = 8 + 0;
@@ -12,6 +20,56 @@ static const uint8_t domain_sep_H2_2 = 8 + 2;
 static const uint8_t domain_sep_H2_3 = 8 + 3;
 static const uint8_t domain_sep_H3   = 3;
 static const uint8_t domain_sep_H4   = 4;
+
+#ifdef SM4TH_HASH_SHAKE128
+
+void new_hash_init(new_hash_context_t* ctx) {
+  if (Keccak_HashInitialize_SHAKE128(&ctx->shake) != KECCAK_SUCCESS) {
+    abort();
+  }
+  ctx->remaining = 0;
+  ctx->finalized = false;
+}
+
+void new_hash_reset(new_hash_context_t* ctx) {
+  new_hash_init(ctx);
+}
+
+void new_hash_update(new_hash_context_t* ctx, const uint8_t* input, size_t len) {
+  if (len == 0) {
+    return;
+  }
+  if (!input || ctx->finalized || len > SIZE_MAX / 8u ||
+      Keccak_HashUpdate(&ctx->shake, input, len * 8u) != KECCAK_SUCCESS) {
+    abort();
+  }
+}
+
+void new_hash_final(new_hash_context_t* ctx, uint8_t domain_sep, size_t output_bytes_len) {
+  new_hash_update(ctx, &domain_sep, 1u);
+  if (Keccak_HashFinal(&ctx->shake, NULL) != KECCAK_SUCCESS) {
+    abort();
+  }
+  ctx->remaining = output_bytes_len;
+  ctx->finalized = true;
+}
+
+void new_hash_squeeze(new_hash_context_t* ctx, uint8_t* dst, size_t len) {
+  if (len == 0) {
+    return;
+  }
+  if (!dst || !ctx->finalized || len > ctx->remaining || len > SIZE_MAX / 8u ||
+      Keccak_HashSqueeze(&ctx->shake, dst, len * 8u) != KECCAK_SUCCESS) {
+    abort();
+  }
+  ctx->remaining -= len;
+}
+
+void new_hash_clear(new_hash_context_t* ctx) {
+  explicit_bzero(ctx, sizeof(*ctx));
+}
+
+#else
 
 static int sm3hash_msg_plus_domain_byte_local(const uint8_t* msg, size_t msg_len,
                                               uint8_t domain_sep, uint8_t* output) {
@@ -199,7 +257,9 @@ void new_hash_clear(new_hash_context_t* ctx) {
   ctx->finalized = 0;
 }
 
-// H_1, used for leaf commit in BAVC.Commit
+#endif
+
+// H_1 hashes the commitment vectors and their digests.
 // H1 output length is 2 * Nblock bits; see H1_final_keep for the active PRG block width.
 void H1_init(H1_context_t* ctx) {
   new_hash_init(ctx);
@@ -228,6 +288,48 @@ void H1_final(const params_t* params, H1_context_t* ctx, uint8_t* digest) {
   H1_final_keep(params, ctx, digest);
   H1_clear(ctx);
 }
+
+#ifdef SM4TH_HASH_SHAKE128
+int H1_hash_batch4(unsigned int lambda_bytes, const uint8_t* const msg[4], size_t msg_len,
+                   uint8_t* const digest[4], size_t lane_count) {
+  if (!msg || !digest || lane_count == 0u || lane_count > 4u || msg_len > SIZE_MAX / 8u) {
+    return -1;
+  }
+  for (size_t lane = 0; lane < lane_count; ++lane) {
+    if ((!msg[lane] && msg_len != 0u) || !digest[lane]) {
+      return -1;
+    }
+  }
+
+  const size_t out_bytes = 2u * (size_t)lambda_bytes;
+#ifdef SM4TH_HASH_SHAKE128_AVX2
+  if (lane_count == 4u && sm4th_x86_has_avx2()) {
+    const uint8_t* input[4] = {msg[0], msg[1], msg[2], msg[3]};
+    const uint8_t* suffix[4] = {&domain_sep_H1, &domain_sep_H1, &domain_sep_H1, &domain_sep_H1};
+    uint8_t* output[4] = {digest[0], digest[1], digest[2], digest[3]};
+    Keccak_HashInstance_x4 ctx;
+    if (Keccak_HashInitialize_x4_SHAKE128(&ctx) != KECCAK_SUCCESS ||
+        Keccak_HashUpdate_x4(&ctx, input, msg_len * 8u) != KECCAK_SUCCESS ||
+        Keccak_HashUpdate_x4(&ctx, suffix, 8u) != KECCAK_SUCCESS ||
+        Keccak_HashFinal_x4(&ctx, NULL) != KECCAK_SUCCESS ||
+        Keccak_HashSqueeze_x4(&ctx, output, out_bytes * 8u) != KECCAK_SUCCESS) {
+      return -1;
+    }
+    return 0;
+  }
+#endif
+
+  H1_context_t ctx;
+  for (size_t lane = 0; lane < lane_count; ++lane) {
+    H1_init(&ctx);
+    H1_update(&ctx, msg[lane], msg_len);
+    new_hash_final(&ctx, domain_sep_H1, out_bytes);
+    new_hash_squeeze(&ctx, digest[lane], out_bytes);
+  }
+  H1_clear(&ctx);
+  return 0;
+}
+#endif
 
 // H_2
 static size_t H2_output_len(const params_t* params, int which) {
@@ -283,6 +385,14 @@ void H2_3_final(const params_t* params, H2_context_t* ctx, uint8_t* digest) {
 
 void H2_3_final_u32_le(const params_t* params, const H2_context_t* ctx, uint32_t ctr,
                        uint8_t* digest) {
+#ifdef SM4TH_HASH_SHAKE128
+  /* Fork the absorbed prefix so each counter gets a fresh XOF state. */
+  H2_context_t trial = *ctx;
+  const uint8_t ctr_le[4] = {
+      (uint8_t)ctr, (uint8_t)(ctr >> 8), (uint8_t)(ctr >> 16), (uint8_t)(ctr >> 24)};
+  H2_update(&trial, ctr_le, sizeof(ctr_le));
+  H2_3_final(params, &trial, digest);
+#else
   const size_t out_bytes_len = H2_output_len(params, 3);
   const size_t base_len = ctx->buffer_len;
   const size_t msg_len = base_len + 4u;
@@ -305,11 +415,16 @@ void H2_3_final_u32_le(const params_t* params, const H2_context_t* ctx, uint32_t
   if (msg != stack_buf) {
     free(msg);
   }
+#endif
 }
 
 void H2_3_final_u32_le_batch4(const params_t* params, const H2_context_t* ctx,
                               uint32_t ctr_base, uint8_t* const digest[4],
                               size_t lane_count) {
+  if (lane_count > 4u) {
+    abort();
+  }
+#ifndef SM4TH_HASH_SHAKE128
   {
     const size_t out_bytes_len = H2_output_len(params, 3);
     const int output_bits = (int)(out_bytes_len * 8u);
@@ -365,6 +480,7 @@ void H2_3_final_u32_le_batch4(const params_t* params, const H2_context_t* ctx,
       }
     }
   }
+#endif
   for (size_t lane = 0; lane < lane_count; ++lane) {
     H2_3_final_u32_le(params, ctx, ctr_base + (uint32_t)lane, digest[lane]);
   }

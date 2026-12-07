@@ -15,7 +15,8 @@ Ant Group,  China
 The initial NGCC submitted version.
 
 ### 0.0.2
-NGCC-v0.0.2 author revision from leeweihanwickham/Chinith @ 5b5559e6 (includes Optimized_Implementation + Test_Vectors).
+- 2026-11-02: NGCC-v0.0.2 author revision from leeweihanwickham/Chinith @ 5b5559e6 (includes Optimized_Implementation + Test_Vectors).
+- 2026-12-07: add `HASH=shake128` compile option for deploy usage. The default remains unchanged (`HASH=ngcc`).
 
 ## Layout 
 
@@ -33,9 +34,82 @@ Versioned packages live in `0.0.1/` and `0.0.2/`:
 
 ## Build
 
+### For NGCC test
+
+No extra compile options. Just `make`. This uses the default `HASH=ngcc` (NGCC SM3-based protocol hash) and is the command for official NGCC testing.
+
 ```bash
-cd /Implementations/Reference_Implementation/<param_set>
-make           
+cd 0.0.2/Implementations/Reference_Implementation/<param_set>
+make
+```
+
+### For deployment
+
+Add the compile option: `make HASH=shake128`. This is the SHAKE128 build for deployment use.
+
+```bash
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128f_loose
+make HASH=shake128
 ```
 
 We recommend using the [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider) tool to test Chinith in OpenSSL/Tongsuo.
+
+## Usage
+
+Below is a minimal Sign and verify example using `sm4th_d3_128s_loose`.
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "drng.h"
+#include "sm4th_d3_128s_loose_AlgorithmInstance.h"
+
+DRNG_ctx drng_algorithm;
+
+int main(void)
+{
+    unsigned char seed[64];
+    unsigned char msg[] = "hello, Chinith";
+    unsigned long long msg_len = sizeof(msg) - 1u;
+    unsigned long long pk_len = sig_get_pk_len_bytes();
+    unsigned long long sk_len = sig_get_sk_len_bytes();
+    unsigned long long sn_len = sig_get_sn_len_bytes();
+    unsigned char *pk = calloc(pk_len, 1u);
+    unsigned char *sk = calloc(sk_len, 1u);
+    unsigned char *sn = calloc(sn_len, 1u);
+
+    if (!pk || !sk || !sn) {
+        return 1;
+    }
+
+    memset(seed, 0x5a, sizeof(seed));
+    if (init_random_number(&drng_algorithm, seed, sizeof(seed)) != 0) {
+        return 1;
+    }
+    if (sig_keygen(pk, &pk_len, sk, &sk_len) != 0) {
+        return 1;
+    }
+    if (sig_sign(sk, sk_len, msg, msg_len, sn, &sn_len) != 0) {
+        return 1;
+    }
+    if (sig_verify(pk, pk_len, sn, sn_len, msg, msg_len) != 0) {
+        return 1;
+    }
+
+    printf("ok\n");
+    free(pk);
+    free(sk);
+    free(sn);
+    return 0;
+}
+```
+
+Save the snippet as `example.c` in `0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose/`, then:
+
+```bash
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
+make example
+./example
+```
