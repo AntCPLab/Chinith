@@ -48,7 +48,7 @@ make
 Add the compile option: `make HASH=shake128`. This is the SHAKE128 build for deployment use.
 
 ```bash
-cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128f_loose
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
 make HASH=shake128
 ```
 
