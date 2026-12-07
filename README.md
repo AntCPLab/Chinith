@@ -45,10 +45,10 @@ make
 
 ### For deployment
 
-Add the compile option: `make HASH=shake128`. This is the SHAKE128 build for deployment use.
+Add the compile option: `make HASH=shake128`. This is the SHAKE128 build for deployment use. Currently we suggest using `sm4th_d3_128s_loose` for best performance.
 
 ```bash
-cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128f_loose
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
 make HASH=shake128
 ```
 
