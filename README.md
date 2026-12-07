@@ -34,9 +34,24 @@ Versioned packages live in `0.0.1/` and `0.0.2/`:
 
 ## Build
 
+### For NGCC test
+
+No extra compile options. Just `make`. This uses the default `HASH=ngcc` (NGCC SM3-based protocol hash) and is the command for official NGCC testing.
+
 ```bash
-cd /Implementations/Reference_Implementation/<param_set>
-make           
+cd 0.0.2/Implementations/Reference_Implementation/<param_set>
+make
 ```
+
+### For deployment
+
+Add the compile option: `make HASH=shake128`. This is the SHAKE128 build for deployment use. This option currently applies to the 0.0.2 `sm4th_d3_128f_loose` and `sm4th_d3_128s_loose` implementations (both `Reference_Implementation` and `Optimized_Implementation`). Other parameter sets stay `make` only.
+
+```bash
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128f_loose
+make HASH=shake128
+```
+
+The same `make HASH=shake128` command applies under `Optimized_Implementation/` and for `sm4th_d3_128s_loose`.
 
 We recommend using the [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider) tool to test Chinith in OpenSSL/Tongsuo.
