@@ -43,6 +43,8 @@ cd 0.0.2/Implementations/Reference_Implementation/<param_set>
 make
 ```
 
+We recommend using  [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider) for NGCC integration tests in OpenSSL and Tongsuo.
+
 ### For deployment
 
 We recommend `sm4th_em_d2_128s_loose` with `HASH=shake128` for the shortest SM4th signatures in Chinith 0.0.2. Each signature is **3,818 bytes** and the public key is **32 bytes**.
@@ -53,9 +55,7 @@ Build the reference benchmark from the repository root:
 make HASH=shake128 -C 0.0.2/Implementations/Reference_Implementation/sm4th_em_d2_128s_loose
 ```
 
-Use the same parameter set and hash on both sides. `HASH=shake128` selects SHAKE128 for H1–H4. Plain `make` uses the NGCC SM3-based functions. Signatures from the two builds are incompatible.
-
-The [optimized implementation](0.0.2/Implementations/Optimized_Implementation/sm4th_em_d2_128s_loose) accepts the same build commands. For OpenSSL and Tongsuo integration tests, see [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider).
+The [optimized implementation](0.0.2/Implementations/Optimized_Implementation/sm4th_em_d2_128s_loose) accepts the same build commands. 
 
 ## Usage
 
