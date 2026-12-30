@@ -36,7 +36,7 @@ Versioned packages live in `0.0.1/` and `0.0.2/`:
 
 ### For NGCC test
 
-No extra compile options. Just `make`. This uses the default `HASH=ngcc` (NGCC SM3-based protocol hash) and is the command for official NGCC testing.
+For official NGCC testing, run `make` with the default SM3-based protocol hash.
 
 ```bash
 cd 0.0.2/Implementations/Reference_Implementation/<param_set>
@@ -45,26 +45,35 @@ make
 
 ### For deployment
 
-Add the compile option: `make HASH=shake128`. This is the SHAKE128 build for deployment use. Currently we suggest using `sm4th_d3_128s_loose` for best performance.
+We recommend `sm4th_em_d2_128s_loose` with `HASH=shake128` for the shortest SM4th signatures in Chinith 0.0.2. Each signature is **3,818 bytes** and the public key is **32 bytes**.
+
+Build the reference benchmark from the repository root:
 
 ```bash
-cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
-make HASH=shake128
+make HASH=shake128 -C 0.0.2/Implementations/Reference_Implementation/sm4th_em_d2_128s_loose
 ```
 
-We recommend using the [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider) tool to test Chinith in OpenSSL/Tongsuo.
+Use the same parameter set and hash on both sides. `HASH=shake128` selects SHAKE128 for H1–H4. Plain `make` uses the NGCC SM3-based functions. Signatures from the two builds are incompatible.
+
+The [optimized implementation](0.0.2/Implementations/Optimized_Implementation/sm4th_em_d2_128s_loose) accepts the same build commands. For OpenSSL and Tongsuo integration tests, see [NGCC Provider](https://github.com/Tongsuo-Project/NGCC-provider).
 
 ## Usage
 
-Below is a minimal Sign and verify example using `sm4th_d3_128s_loose`.
+The included [example.c](0.0.2/Implementations/Reference_Implementation/sm4th_em_d2_128s_loose/example.c) generates a key pair, signs a message and verifies the signature. Run it from the repository root on a system with `/dev/urandom`:
+
+```bash
+cd 0.0.2/Implementations/Reference_Implementation/sm4th_em_d2_128s_loose
+make HASH=shake128 example
+./example
+```
+
+Expected output: `Verified (public key: 32 bytes, signature: 3818 bytes)`
 
 ```c
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
+#include "compat.h"
 #include "drng.h"
-#include "sm4th_d3_128s_loose_AlgorithmInstance.h"
+#include "sm4th_em_d2_128s_loose_AlgorithmInstance.h"
 
 DRNG_ctx drng_algorithm;
 
@@ -72,44 +81,36 @@ int main(void)
 {
     unsigned char seed[64];
     unsigned char msg[] = "hello, Chinith";
-    unsigned long long msg_len = sizeof(msg) - 1u;
+    const unsigned long long msg_len = sizeof(msg) - 1;
     unsigned long long pk_len = sig_get_pk_len_bytes();
     unsigned long long sk_len = sig_get_sk_len_bytes();
     unsigned long long sn_len = sig_get_sn_len_bytes();
-    unsigned char *pk = calloc(pk_len, 1u);
-    unsigned char *sk = calloc(sk_len, 1u);
-    unsigned char *sn = calloc(sn_len, 1u);
+    unsigned char pk[pk_len], sk[sk_len], sn[sn_len];
+    int result = 1;
 
-    if (!pk || !sk || !sn) {
+    FILE *rng = fopen("/dev/urandom", "rb");
+    if (!rng) {
+        perror("/dev/urandom");
         return 1;
+    }
+    size_t n = fread(seed, 1, sizeof(seed), rng);
+    fclose(rng);
+
+    if (n != sizeof(seed) ||
+        init_random_number(&drng_algorithm, seed, sizeof(seed)) != 0 ||
+        sig_keygen(pk, &pk_len, sk, &sk_len) != 0 ||
+        sig_sign(sk, sk_len, msg, msg_len, sn, &sn_len) != 0 ||
+        sig_verify(pk, pk_len, sn, sn_len, msg, msg_len) != 0) {
+        fputs("Chinith example failed\n", stderr);
+    } else {
+        printf("Verified (public key: %llu bytes, signature: %llu bytes)\n",
+               pk_len, sn_len);
+        result = 0;
     }
 
-    memset(seed, 0x5a, sizeof(seed));
-    if (init_random_number(&drng_algorithm, seed, sizeof(seed)) != 0) {
-        return 1;
-    }
-    if (sig_keygen(pk, &pk_len, sk, &sk_len) != 0) {
-        return 1;
-    }
-    if (sig_sign(sk, sk_len, msg, msg_len, sn, &sn_len) != 0) {
-        return 1;
-    }
-    if (sig_verify(pk, pk_len, sn, sn_len, msg, msg_len) != 0) {
-        return 1;
-    }
-
-    printf("ok\n");
-    free(pk);
-    free(sk);
-    free(sn);
-    return 0;
+    explicit_bzero(seed, sizeof(seed));
+    explicit_bzero(sk, sizeof(sk));
+    explicit_bzero(&drng_algorithm, sizeof(drng_algorithm));
+    return result;
 }
-```
-
-Save the snippet as `example.c` in `0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose/`, then:
-
-```bash
-cd 0.0.2/Implementations/Reference_Implementation/sm4th_d3_128s_loose
-make example
-./example
 ```

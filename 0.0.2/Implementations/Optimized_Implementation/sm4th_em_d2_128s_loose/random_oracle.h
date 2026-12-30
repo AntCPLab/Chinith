@@ -14,6 +14,19 @@
 
 // reusable hash helpers
 
+#ifdef SM4TH_HASH_SHAKE128
+#include "xkcp/KeccakHash.h"
+
+#define SM4TH_HASH_TIMING_NAME(ngcc_name) "shake128"
+
+typedef struct {
+  Keccak_HashInstance shake;
+  size_t remaining;
+  bool finalized;
+} new_hash_context_t;
+#else
+#define SM4TH_HASH_TIMING_NAME(ngcc_name) ngcc_name
+
 typedef struct {
     uint8_t* buffer;
     size_t buffer_len;
@@ -23,6 +36,7 @@ typedef struct {
     size_t output_off;
     int finalized;
 } new_hash_context_t;
+#endif
 
 void new_hash_init(new_hash_context_t* ctx);
 void new_hash_reset(new_hash_context_t* ctx);
@@ -41,6 +55,10 @@ void H1_update(H1_context_t* H1_ctx, const uint8_t* src, size_t len);
 void H1_final_keep(const params_t* params, H1_context_t* H1_ctx, uint8_t* digest);
 void H1_final(const params_t* params, H1_context_t* H1_ctx, uint8_t* digest);
 void H1_clear(H1_context_t* H1_ctx);
+#ifdef SM4TH_HASH_SHAKE128
+int H1_hash_batch4(unsigned int lambda_bytes, const uint8_t* const msg[4], size_t msg_len,
+                   uint8_t* const digest[4], size_t lane_count);
+#endif
 
 // implementation of H_2
 

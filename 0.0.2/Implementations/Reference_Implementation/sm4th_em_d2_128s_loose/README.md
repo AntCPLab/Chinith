@@ -22,6 +22,7 @@ PRG path emits 162 bytes.
 ├── compat.c / compat.h                    # Compatibility wrappers
 ├── drng.c / drng.h                        # Deterministic RNG used by KAT/bench
 ├── endian_compat.h                        # Endian helpers/macros
+├── example.c                              # Key generation, signing and verification
 ├── fallbacks.h                            # Feature fallback defines
 ├── fields.c / fields.h                    # Portable GF arithmetic
 ├── macros.h                               # Shared macros
@@ -40,6 +41,7 @@ PRG path emits 162 bytes.
 ├── universal_hashing.c / .h               # VOLE universal hashing
 ├── utils.c / utils.h                      # Common utility helpers
 ├── utils_sm4/                             # Portable SM4 components
+├── xkcp/                                  # SHAKE128 implementation and licenses
 ├── vole.c / vole.h                        # VOLE protocol logic
 └── output/                                # Generated KAT output
 ```
@@ -58,6 +60,11 @@ Default build is release:
 make sm4th_em_d2_128s_loose_bench
 ```
 
+For SHAKE128, run `make HASH=shake128 example` and then `./example`.
+The [example](example.c) reads a fresh seed from `/dev/urandom`, generates
+a key pair, signs a message and verifies the signature. The signer and
+verifier must use the same hash setting.
+
 `make` and `make REF_USE_LOOKUP_TABLES=0` use the default table-free
 Reference cipher/proof helpers. `make REF_USE_LOOKUP_TABLES=1` explicitly
 selects the legacy lookup-table path.
@@ -67,6 +74,7 @@ Build settings:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `NDEBUG` | `1` | `1`: release (`-O3 -DNDEBUG` with LTO), `0`: keep base `-O2` flags |
+| `HASH` | `ngcc` | `ngcc` uses NGCC SM3-based functions for H1–H4. `shake128` uses [XKCP SHAKE128](xkcp/README.md). |
 | `REF_USE_LOOKUP_TABLES` | `0` | `0`: table-free cipher/proof helpers; `1`: legacy lookup-table path |
 
 ## Run
@@ -118,8 +126,19 @@ make NDEBUG=1 REF_USE_LOOKUP_TABLES=1 KAT_SIG
 ./KAT_SIG
 ```
 
-From the repository root, compare Optimized/Reference/Test_Vectors hashes with:
+To generate SHAKE128 vectors, run `HASH=shake128 bash run_kat_sig.sh`.
+The output filename ends in `_shake128.txt` so both sets of vectors can coexist.
+
+After generating both files, check the default output against the published
+NGCC vectors and print the SHAKE128 checksum from this directory:
 
 ```bash
-bash Chinith/Implementations/check_kat_hash.sh --variant sm4th_em_d2_128s_loose
+cmp output/KAT_SIG_sm4th_em_d2_128s_loose.txt ../../../Test_Vectors/KAT_SIG_sm4th_em_d2_128s_loose.txt
+sha256sum output/KAT_SIG_sm4th_em_d2_128s_loose_shake128.txt
+```
+
+Expected SHA-256 for the 10 SHAKE128 cases (LF line endings):
+
+```text
+e2abab053de0c3ddbe1d8253f2acaff2cb8b67b01aec5ed3cb0589de5de4d2c8
 ```

@@ -78,7 +78,11 @@ int main(void)
 	// open KAT_SIG_AlgorithmInstance.txt
 	const char *dir_name = "output";
 	char file_path[128] = "";
+#ifdef SM4TH_HASH_SHAKE128
+	sprintf(algoname_output, "KAT_SIG_%s_shake128.txt", ALGORITHM_INSTANCE);
+#else
 	sprintf(algoname_output, "KAT_SIG_%s.txt", ALGORITHM_INSTANCE);
+#endif
 	sprintf(file_path, "%s/%s", dir_name, algoname_output);
 	if (0 != create_directory(dir_name))
 	{
